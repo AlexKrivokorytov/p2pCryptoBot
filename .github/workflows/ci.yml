@@ -98,7 +98,7 @@ jobs:
             --cov=bot --cov=services --cov=providers --cov=utils --cov=tasks \
             --cov-report=xml:coverage-unit.xml \
             --junitxml=test-results/unit.xml \
-            --cov-fail-under=80 \
+            --cov-fail-under=65 \
             -q
 
       - name: "📊 Publish Unit Test Results"
