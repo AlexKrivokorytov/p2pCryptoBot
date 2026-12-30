@@ -37,8 +37,10 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
 # Copy installed packages from builder stage
 COPY --from=builder /install /usr/local
 
-# Upgrade core packages again in runtime to ensure no vulnerable defaults remain
-RUN pip install --upgrade pip setuptools wheel --quiet --no-cache-dir
+# Upgrade setuptools, then drop pip: it is not needed at runtime and it bundles
+# its own outdated copy of setuptools (flagged by the container scan).
+RUN pip install --upgrade setuptools --quiet --no-cache-dir \
+    && pip uninstall -y pip
 
 # Bake the seller's secret into the sealed image for license validation
 ARG SELLER_SECRET
