@@ -102,14 +102,14 @@ async def cb_b2b_pay_stars(callback: CallbackQuery) -> None:
     await callback.answer()
 
 
-@router.pre_checkout_query()
+@router.pre_checkout_query(F.invoice_payload == "b2b_license_1y")
 async def cb_pre_checkout(pre_checkout_query: PreCheckoutQuery) -> None:
     """Answer pre-checkout query to allow payment to proceed."""
     # In a real app, you'd check stock or other conditions here.
     await pre_checkout_query.answer(ok=True)
 
 
-@router.message(F.successful_payment)
+@router.message(F.successful_payment.invoice_payload == "b2b_license_1y")
 async def msg_successful_payment(message: Message, session: AsyncSession) -> None:
     """Handle successful payment for B2B license."""
     if not message.from_user or not message.successful_payment:

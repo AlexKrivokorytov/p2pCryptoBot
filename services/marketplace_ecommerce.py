@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import structlog
@@ -117,7 +118,7 @@ class MarketplaceEcommerceService:
             promo = (await session.execute(stmt_promo)).scalar_one_or_none()
             if not promo:
                 raise ValueError("Invalid promo code")
-            if promo.expires_at and promo.expires_at < func.now():
+            if promo.expires_at and promo.expires_at < datetime.now(UTC):
                 raise ValueError("Promo code has expired")
             if promo.max_uses and promo.current_uses >= promo.max_uses:
                 raise ValueError("Promo code usage limit reached")
@@ -189,7 +190,8 @@ class MarketplaceEcommerceService:
             .options(joinedload(MarketplaceDeal.product))
         )
         if for_update:
-            stmt = stmt.with_for_update()
+            # Lock only the deal: PostgreSQL rejects FOR UPDATE on the joined product
+            stmt = stmt.with_for_update(of=MarketplaceDeal)
 
         result = await session.execute(stmt)
         return result.scalar_one_or_none()

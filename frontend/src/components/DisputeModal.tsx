@@ -1,3 +1,4 @@
+import { errorDetail } from "../lib/errors";
 import { useState } from "react";
 import { tgHapticLight } from "../lib/tg";
 import { marketplaceApi } from "../api/client";
@@ -26,8 +27,8 @@ export function DisputeModal({ dealId, onClose, onSuccess }: DisputeModalProps) 
       await marketplaceApi.openDispute(dealId, reason);
       tgHapticLight();
       onSuccess();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || "Failed to open dispute.");
+    } catch (err) {
+      setError(errorDetail(err, "Failed to open dispute."));
     } finally {
       setIsSubmitting(false);
     }

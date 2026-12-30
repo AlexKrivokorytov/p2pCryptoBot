@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { Clock, ShieldAlert, CreditCard } from "lucide-react";
+import { Clock, ShieldAlert } from "lucide-react";
 import { marketplaceApi } from "../api/client";
 import { useAppStore } from "../store/useAppStore";
 import {
@@ -18,9 +18,6 @@ interface DealDetails {
   status: string;
   amount: number;
   currency_type: string;
-  payment_method?: string;
-  payment_account?: string;
-  payment_name?: string;
   blockchain?: string;
   network?: string;
   escrow_wallet_address?: string;
@@ -56,7 +53,7 @@ export function Checkout() {
   }, [dealId, setIsLoading]);
 
   useEffect(() => {
-    if (!deal || deal.status !== "created") return;
+    if (!deal || deal.status !== "created" || deal.currency_type !== "FIAT") return;
 
     tgMainButtonShow({ text: "✅ I HAVE PAID", color: "#2ea6ff", textColor: "#ffffff" });
 
@@ -135,23 +132,16 @@ export function Checkout() {
             </>
           ) : (
             <>
-              <div className="flex items-center justify-between">
-                <span className="opacity-60">Bank</span>
-                <span className="font-semibold flex items-center">
-                  <CreditCard className="w-4 h-4 mr-1 opacity-40" />
-                  {deal.payment_method}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="opacity-60">Card Number</span>
-                <span className="font-mono px-2 py-1 rounded text-sm" style={{ background: "var(--tg-theme-bg-color, #fff)" }}>
-                  {deal.payment_account}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="opacity-60">Receiver Name</span>
-                <span className="font-semibold">{deal.payment_name}</span>
-              </div>
+              <p className="opacity-70">
+                Agree on the transfer details with the seller in the deal chat, then confirm the payment here.
+              </p>
+              <button
+                onClick={() => navigate(`/chat/${deal.id}`)}
+                className="w-full py-2 rounded-xl font-semibold"
+                style={{ background: "var(--tg-theme-bg-color, #fff)" }}
+              >
+                Open deal chat
+              </button>
             </>
           )}
         </div>
@@ -163,7 +153,7 @@ export function Checkout() {
         <p>
           {deal.currency_type === "CRYPTO"
             ? "Send the exact amount to the escrow address. Payment will be detected automatically within 1-5 minutes."
-            : "Transfer the exact amount within 15 minutes. Do not add any comments to the bank transfer."}
+            : "Transfer the exact amount, then tap “I have paid”. The seller delivers after checking the transfer."}
         </p>
       </div>
     </div>

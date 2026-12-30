@@ -80,6 +80,7 @@ def _build_session_ctx(
     begin_ctx.__aenter__ = AsyncMock(return_value=session)
     begin_ctx.__aexit__ = AsyncMock(return_value=False)
     session.begin = MagicMock(return_value=begin_ctx)
+    session.commit = AsyncMock()
 
     # async_session_factory() is itself an async context manager
     outer = MagicMock()
@@ -101,7 +102,7 @@ async def test_payout_deal_not_found_returns_early() -> None:
 
     # no transaction begin — returned early
     session = await ctx.__aenter__()
-    session.begin.assert_not_called()
+    session.commit.assert_not_called()
 
 
 # ── Already processed (idempotency) ───────────────────────────────────────────
@@ -116,7 +117,7 @@ async def test_payout_already_sent_skips() -> None:
         await process_payout_to_seller(deal.id)
 
     session = await ctx.__aenter__()
-    session.begin.assert_not_called()
+    session.commit.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -128,7 +129,7 @@ async def test_payout_already_manual_skips() -> None:
         await process_payout_to_seller(deal.id)
 
     session = await ctx.__aenter__()
-    session.begin.assert_not_called()
+    session.commit.assert_not_called()
 
 
 # ── Stars (XTR) → manual payout ───────────────────────────────────────────────

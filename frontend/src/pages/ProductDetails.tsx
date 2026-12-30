@@ -1,3 +1,4 @@
+import { errorDetail } from "../lib/errors";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Star, Download, ShieldCheck, User } from "lucide-react";
@@ -31,15 +32,6 @@ const CATEGORY_EMOJI: Record<string, string> = {
   mentorship: "🎓", design: "🎨", social: "📱", education: "📚", digital: "💻",
 };
 
-const MOCK_PRODUCTS: Product[] = [
-  { id: "1", seller_id: 1, title: "Premium Mentorship", description: "1 month of 1-on-1 crypto mentorship with weekly calls and daily chat support. Includes private Telegram group access, trade review sessions, and personalized portfolio strategy.", price: 500, currency_type: "XTR", is_digital: true, category: "mentorship" },
-  { id: "2", seller_id: 1, title: "Web3 UI Kit", description: "Complete Figma UI kit for Web3 apps with 200+ components. Includes light/dark variants and auto-layout.", price: 50, currency_type: "FIAT", fiat_currency: "USD", is_digital: true, category: "design" },
-  { id: "3", seller_id: 1, title: "Figma Templates Pack", description: "50 premium Figma templates for SaaS and marketplace products. Free updates forever.", price: 0.5, currency_type: "CRYPTO", crypto_asset: "TON", is_digital: true, category: "design" },
-  { id: "4", seller_id: 1, title: "Social Media Pack", description: "200 ready-made posts for Instagram, Telegram and Twitter.", price: 200, currency_type: "XTR", is_digital: true, category: "social" },
-  { id: "5", seller_id: 1, title: "Crypto Course Beginner", description: "Full beginner crypto trading course with 8 hours of HD video.", price: 99, currency_type: "FIAT", fiat_currency: "USD", is_digital: true, category: "education" },
-  { id: "6", seller_id: 1, title: "Telegram Bot Template", description: "Ready-to-deploy Python Telegram bot with Stars payment integration.", price: 1.5, currency_type: "CRYPTO", crypto_asset: "TON", is_digital: true, category: "digital" },
-];
-
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function ProductDetails() {
@@ -58,7 +50,7 @@ export function ProductDetails() {
     return tgBackButtonShow(() => navigate(-1));
   }, [navigate]);
 
-  // Load product by ID — falls back to mock data if API unavailable
+  // Load product by ID — shows "not found" if the API fails
   useEffect(() => {
     async function load() {
       setIsLoading(true);
@@ -66,7 +58,7 @@ export function ProductDetails() {
         const data = await marketplaceApi.getProduct(id ?? "");
         setProduct(data);
       } catch {
-        setProduct(MOCK_PRODUCTS.find((p) => p.id === id) ?? MOCK_PRODUCTS[0]);
+        setProduct(null);
       } finally {
         setIsLoading(false);
       }
@@ -104,7 +96,6 @@ export function ProductDetails() {
           const status = await tgOpenInvoice(invoice_url);
 
           if (status === "paid") {
-            await marketplaceApi.confirmStarsDeal(product.id, "");
             tgHapticSuccess();
             await tgShowAlert("✅ Payment successful! Check 'My Deals' for your purchase.");
             navigate("/deals");
@@ -118,9 +109,9 @@ export function ProductDetails() {
           const res = await marketplaceApi.createDeal(product.id, appliedPromo?.code);
           navigate(`/checkout/${res.id}`);
         }
-      } catch (err: any) {
+      } catch (err) {
         tgHapticError();
-        await tgShowAlert(err?.response?.data?.detail || "Something went wrong. Please try again.");
+        await tgShowAlert(errorDetail(err, "Something went wrong. Please try again."));
       } finally {
         tgMainButtonHideProgress();
       }
@@ -139,9 +130,9 @@ export function ProductDetails() {
         setAppliedPromo({ code: promoCodeInput.trim(), discount_type: res.discount_type, discount_value: res.discount_value });
         tgHapticSuccess();
       }
-    } catch (err: any) {
+    } catch (err) {
       tgHapticError();
-      setPromoError(err?.response?.data?.detail || "Invalid promo code");
+      setPromoError(errorDetail(err, "Invalid promo code"));
       setAppliedPromo(null);
     } finally {
       setIsApplyingPromo(false);

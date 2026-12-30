@@ -18,20 +18,16 @@ export function NotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const loadNotifications = () =>
+    marketplaceApi
+      .getNotifications()
+      .then(setNotifications)
+      .catch((e) => console.error(e))
+      .finally(() => setLoading(false));
+
   useEffect(() => {
     loadNotifications();
   }, []);
-
-  async function loadNotifications() {
-    try {
-      const data = await marketplaceApi.getNotifications();
-      setNotifications(data);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-    }
-  }
 
   async function markAsRead(id: string) {
     try {

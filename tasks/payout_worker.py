@@ -33,7 +33,7 @@ async def process_payout_to_seller(deal_id: uuid.UUID) -> None:
                 select(MarketplaceDeal)
                 .options(joinedload(MarketplaceDeal.product))
                 .where(MarketplaceDeal.id == deal_id)
-                .with_for_update()
+                .with_for_update(of=MarketplaceDeal)
             )
             result = await session.execute(stmt)
             deal = result.scalar_one_or_none()
@@ -51,8 +51,8 @@ async def process_payout_to_seller(deal_id: uuid.UUID) -> None:
                 return
 
             if deal.currency_type == CurrencyType.XTR:
-                async with session.begin():
-                    deal.payout_status = "manual"
+                deal.payout_status = "manual"
+                await session.commit()
                 log.info("payout_xtr_manual", deal_id=str(deal.id))
                 return
 
@@ -65,9 +65,9 @@ async def process_payout_to_seller(deal_id: uuid.UUID) -> None:
                 seller_wallet = wallet_res.scalar_one_or_none()
 
                 if not seller_wallet:
-                    async with session.begin():
-                        deal.payout_status = "failed"
-                        deal.payout_error = f"Seller does not have a {deal.blockchain.value} wallet"
+                    deal.payout_status = "failed"
+                    deal.payout_error = f"Seller does not have a {deal.blockchain.value} wallet"
+                    await session.commit()
                     log.error(
                         "payout_no_seller_wallet",
                         deal_id=str(deal.id),
@@ -89,9 +89,9 @@ async def process_payout_to_seller(deal_id: uuid.UUID) -> None:
                         asset=asset,
                         amount=deal.amount,
                     )
-                    async with session.begin():
-                        deal.tx_hash_release = tx_hash
-                        deal.payout_status = "sent"
+                    deal.tx_hash_release = tx_hash
+                    deal.payout_status = "sent"
+                    await session.commit()
 
                     log.info(
                         "payout_sent",
@@ -111,9 +111,9 @@ async def process_payout_to_seller(deal_id: uuid.UUID) -> None:
 
                 except Exception as exc:
                     log.error("payout_failed", deal_id=str(deal.id), error=str(exc))
-                    async with session.begin():
-                        deal.payout_status = "failed"
-                        deal.payout_error = str(exc)
+                    deal.payout_status = "failed"
+                    deal.payout_error = str(exc)
+                    await session.commit()
 
     except Exception as exc:
         log.error("process_payout_to_seller_fatal_error", error=str(exc), deal_id=str(deal_id))

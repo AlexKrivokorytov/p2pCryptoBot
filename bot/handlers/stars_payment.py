@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import uuid
+from datetime import UTC, datetime, timedelta
+
 import structlog
 from aiogram import Bot, F, Router
 from aiogram.enums import ContentType
@@ -10,18 +13,35 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from db.models.product import DealStatus, MarketplaceDeal
+from db.models.product import DealStatus, MarketplaceDeal, Product
+from utils.encryption import decrypt
 
 log = structlog.get_logger(__name__)
 router = Router(name="stars_payment")
 
 
-@router.pre_checkout_query()
+async def _get_product(session: AsyncSession, raw_id: str) -> Product | None:
+    try:
+        product_id = uuid.UUID(raw_id)
+    except ValueError:
+        return None
+    return await session.get(Product, product_id, with_for_update=True)
+
+
+@router.pre_checkout_query(F.invoice_payload.regexp(r"^(deal|boost):"))
 async def process_pre_checkout_query(
     pre_checkout_query: PreCheckoutQuery, session: AsyncSession
 ) -> None:
     """Validate payment before Telegram charges the user's Stars."""
     payload = pre_checkout_query.invoice_payload
+
+    if payload.startswith("boost:"):
+        product = await _get_product(session, payload.removeprefix("boost:"))
+        if product is None or product.seller_id != pre_checkout_query.from_user.id:
+            await pre_checkout_query.answer(ok=False, error_message="Product not found")
+            return
+        await pre_checkout_query.answer(ok=True)
+        return
 
     if not payload.startswith("deal:"):
         await pre_checkout_query.answer(ok=False, error_message="Invalid payload format")
@@ -40,6 +60,10 @@ async def process_pre_checkout_query(
         await pre_checkout_query.answer(ok=False, error_message="Deal is no longer active")
         return
 
+    if deal.buyer_id != pre_checkout_query.from_user.id:
+        await pre_checkout_query.answer(ok=False, error_message="This invoice is not yours")
+        return
+
     await pre_checkout_query.answer(ok=True)
     log.info(
         "stars_pre_checkout_approved", deal_id=deal_id, user_id=pre_checkout_query.from_user.id
@@ -55,6 +79,16 @@ async def process_successful_payment(message: Message, session: AsyncSession, bo
         return
 
     payload = payment.invoice_payload
+    if payload.startswith("boost:"):
+        product = await _get_product(session, payload.removeprefix("boost:"))
+        if product is None:
+            log.error("invalid_product_on_boost_payment", payload=payload)
+            return
+        product.is_promoted = True
+        product.promoted_until = datetime.now(UTC) + timedelta(hours=24)
+        await session.flush()
+        await message.answer("🚀 Your product is boosted for 24 hours!")
+        return
     if not payload.startswith("deal:"):
         return
 
@@ -82,7 +116,7 @@ async def process_successful_payment(message: Message, session: AsyncSession, bo
     if deal.product.is_digital and deal.product.digital_content:
         deal.status = DealStatus.delivered
         await message.answer(
-            f"🎉 Payment successful! Here is your product:\n\n{deal.product.digital_content}"
+            f"🎉 Payment successful! Here is your product:\n\n{decrypt(deal.product.digital_content)}"
         )
     else:
         await message.answer(

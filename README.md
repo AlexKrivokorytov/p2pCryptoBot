@@ -46,9 +46,8 @@
 | **3** | Promo Codes + Referral Rewards | ✅ Complete |
 | **4** | TON Native Payments + On-Chain Escrow Scanner | ✅ Complete |
 | **4** | Automated Seller Payout Worker | ✅ Complete |
-| **5** | Multi-Bot SaaS Management (BotSpawner) | 🔄 In Progress |
-| **5** | Self-Service License Purchase via Stars | 🔄 In Progress |
-| **—** | On-chain Smart Contract Escrow | ⬜ Planned |
+| **5** | Multi-Bot SaaS Management (BotSpawner) | ✅ Complete |
+| **5** | Self-Service License Purchase via Stars | ✅ Complete |
 
 ---
 
@@ -69,7 +68,7 @@ graph TB
 
     subgraph API["REST API Process (FastAPI)"]
         Routes[api/routers/]
-        Auth[JWT Auth]
+        Auth[Telegram initData HMAC]
     end
 
     subgraph Services["Business Logic Layer"]
@@ -182,7 +181,6 @@ p2pCryptoBot/
 ├── services/               # Business logic (no Telegram imports)
 │   ├── escrow_service.py   # P2P escrow lifecycle
 │   ├── marketplace_ecommerce.py  # Digital marketplace deals
-│   ├── file_delivery.py    # Secure digital goods access
 │   ├── notification_service.py   # P2P push notifications
 │   ├── marketplace_notifications.py  # Marketplace push notifications
 │   ├── b2b_service.py      # White-label license management

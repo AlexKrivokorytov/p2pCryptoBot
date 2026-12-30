@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Pencil, Trash2, ToggleLeft, ToggleRight, ChevronLeft, Star } from "lucide-react";
-import type { Product, CreateProductBody, CurrencyType, PromoCode } from "../api/client";
+import type { Product, CreateProductBody, CurrencyType, PromoCode, SellerAnalytics } from "../api/client";
 import { marketplaceApi } from "../api/client";
+import { errorDetail } from "../lib/errors";
 import { tgHapticLight, tgHapticSuccess, tgHapticError, tgShowConfirm, tgShowAlert } from "../lib/tg";
 
 // ─── Promo Codes Tab ─────────────────────────────────────────────────────────
@@ -41,9 +42,9 @@ function PromoCodesTab() {
       setValue(0);
       setMaxUses("");
       tgHapticSuccess();
-    } catch (err: any) {
+    } catch (err) {
       tgHapticError();
-      await tgShowAlert(err?.response?.data?.detail || "Failed to create promo code");
+      await tgShowAlert(errorDetail(err, "Failed to create promo code"));
     }
   }
 
@@ -73,7 +74,7 @@ function PromoCodesTab() {
           <div className="flex gap-2">
             <select
               value={type}
-              onChange={e => setType(e.target.value as any)}
+              onChange={e => setType(e.target.value as "percentage" | "fixed")}
               className="px-3 py-2 rounded-lg text-sm bg-white text-black"
             >
               <option value="percentage">% Percentage</option>
@@ -414,7 +415,7 @@ export function SellerDashboard() {
   const navigate = useNavigate();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [analytics, setAnalytics] = useState<any>(null);
+  const [analytics, setAnalytics] = useState<SellerAnalytics | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   const [activeTab, setActiveTab] = useState<"products" | "promos">("products");
@@ -425,14 +426,13 @@ export function SellerDashboard() {
     if (!ok) return;
     try {
       const { invoice_url } = await marketplaceApi.createBoostInvoice(product.id);
-      const WebApp = (window as any).Telegram?.WebApp;
+      const WebApp = window.Telegram?.WebApp;
       if (WebApp?.openInvoice) {
         WebApp.openInvoice(invoice_url, async (status: string) => {
           if (status === "paid") {
-            await marketplaceApi.confirmBoost(product.id);
             tgHapticSuccess();
             await loadProducts();
-            tgShowAlert("Product boosted successfully! 🚀");
+            tgShowAlert("Payment received — the boost activates in a few seconds 🚀");
           } else {
             tgHapticError();
             tgShowAlert("Payment was not completed.");
@@ -441,39 +441,30 @@ export function SellerDashboard() {
       } else {
         window.open(invoice_url, "_blank");
       }
-    } catch (e: any) {
+    } catch (e) {
       tgHapticError();
-      tgShowAlert(e.response?.data?.detail || "Failed to create boost invoice.");
+      tgShowAlert(errorDetail(e, "Failed to create boost invoice."));
     }
   }
 
-  async function loadProducts() {
-    setLoading(true);
-    try {
-      const [productsData, analyticsData] = await Promise.all([
-        marketplaceApi.getMyProducts(),
-        marketplaceApi.getSellerAnalytics()
-      ]);
-      setProducts(productsData);
-      setAnalytics(analyticsData);
-    } catch {
-      setProducts([]);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const loadProducts = () =>
+    Promise.all([marketplaceApi.getMyProducts(), marketplaceApi.getSellerAnalytics()])
+      .then(([productsData, analyticsData]) => {
+        setProducts(productsData);
+        setAnalytics(analyticsData);
+      })
+      .catch(() => setProducts([]))
+      .finally(() => setLoading(false));
 
-  useEffect(() => { loadProducts(); }, []);
+  useEffect(() => {
+    loadProducts();
+  }, []);
 
   async function handleSave(body: CreateProductBody, id?: string) {
-    let savedId = id;
-    if (id) {
-      const res = await marketplaceApi.updateProduct(id, body);
-      savedId = res.id;
-    } else {
-      const res = await marketplaceApi.createProduct(body);
-      savedId = res.id;
-    }
+    const res = id
+      ? await marketplaceApi.updateProduct(id, body)
+      : await marketplaceApi.createProduct(body);
+    const savedId: string = res.id;
     await loadProducts();
     return savedId;
   }

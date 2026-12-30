@@ -150,9 +150,9 @@ Usage:
 ```python
 pytestmark = pytest.mark.unit  # or integration, contract, b2b
 
+
 @pytest.mark.asyncio
-async def test_my_function() -> None:
-    ...
+async def test_my_function() -> None: ...
 ```
 
 Running specific markers:

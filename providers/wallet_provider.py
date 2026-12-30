@@ -35,9 +35,13 @@ except ImportError:
     HAS_TON = False
 
 try:
-    from solana.keypair import Keypair as SolanaKeypair
     from solana.rpc.async_api import AsyncClient as SolanaClient
+    from solders.keypair import Keypair as SolanaKeypair
+    from solders.message import Message as SolanaMessage
     from solders.pubkey import Pubkey
+    from solders.system_program import TransferParams as SolanaTransferParams
+    from solders.system_program import transfer as solana_transfer
+    from solders.transaction import VersionedTransaction as SolanaTransaction
 
     HAS_SOLANA = True
 except ImportError:
@@ -322,7 +326,7 @@ class EvmWalletProvider(WalletProvider):
         try:
             fee_history = await w3.eth.fee_history(1, "latest", [25.0])
             base_fee = fee_history["baseFeePerGas"][-1]
-            priority_fee = w3.to_wei(1, "gwei")  # Standard priority
+            priority_fee = w3.to_wei(1, "gwei")  # Standard priority  # type: ignore[call-overload]
             tx["maxFeePerGas"] = base_fee * 2 + priority_fee
             tx["maxPriorityFeePerGas"] = priority_fee
         except Exception:
@@ -332,7 +336,7 @@ class EvmWalletProvider(WalletProvider):
         if asset_upper in ("BNB", "ETH", "MATIC"):
             # Native transfer
             tx["to"] = AsyncWeb3.to_checksum_address(to_address)
-            tx["value"] = w3.to_wei(amount, "ether")
+            tx["value"] = w3.to_wei(amount, "ether")  # type: ignore[call-overload]
             tx["data"] = b""
             tx["gas"] = await w3.eth.estimate_gas(tx)  # type: ignore[arg-type]
         elif asset_upper in erc20_contracts:
@@ -679,9 +683,9 @@ class SolanaWalletProvider(WalletProvider):
 
         kp = SolanaKeypair()
         return {
-            "address": str(kp.public_key),
-            "private_key": kp.secret_key.hex(),
-            "mnemonic": None,  # solana-py doesn't expose mnemonic easily in older versions
+            "address": str(kp.pubkey()),
+            "private_key": bytes(kp).hex(),  # 64 bytes: secret seed + public key
+            "mnemonic": None,  # raw keypairs have no mnemonic
         }
 
     async def get_balance(self, address: str, asset: str) -> Decimal:
@@ -695,9 +699,7 @@ class SolanaWalletProvider(WalletProvider):
 
         try:
             async with SolanaClient(self.rpc_url) as client:
-                # Type ignore: Pubkey vs PublicKey mismatch in older solana-py
-                resp = await client.get_balance(Pubkey.from_string(address))  # type: ignore[arg-type]
-                # solana-py 0.28 returns GetBalanceResp
+                resp = await client.get_balance(Pubkey.from_string(address))
                 balance = Decimal(resp.value) / Decimal(10**9)
                 return balance
         except Exception as exc:
@@ -723,10 +725,7 @@ class SolanaWalletProvider(WalletProvider):
         if asset.upper() != "SOL":
             raise ValueError(f"Unsupported Solana asset: {asset}")
 
-        from solana.system_program import TransferParams, transfer
-        from solana.transaction import Transaction
-
-        sender_kp = SolanaKeypair.from_secret_key(bytes.fromhex(private_key))
+        sender_kp = SolanaKeypair.from_bytes(bytes.fromhex(private_key))
         to_pubkey = Pubkey.from_string(to_address)
         lamports = int(amount * Decimal(10**9))
 
@@ -735,20 +734,21 @@ class SolanaWalletProvider(WalletProvider):
             recent_blockhash_resp = await client.get_latest_blockhash()
             recent_blockhash = recent_blockhash_resp.value.blockhash
 
-            # 2. Build transaction
-            txn = Transaction(recent_blockhash=recent_blockhash)  # type: ignore[arg-type]
-            txn.add(
-                transfer(
-                    TransferParams(
-                        from_pubkey=sender_kp.public_key,
-                        to_pubkey=to_pubkey,  # type: ignore[arg-type]
-                        lamports=lamports,
-                    )
+            # 2. Build and sign the transaction
+            instruction = solana_transfer(
+                SolanaTransferParams(
+                    from_pubkey=sender_kp.pubkey(),
+                    to_pubkey=to_pubkey,
+                    lamports=lamports,
                 )
             )
+            message = SolanaMessage.new_with_blockhash(
+                [instruction], sender_kp.pubkey(), recent_blockhash
+            )
+            txn = SolanaTransaction(message, [sender_kp])
 
-            # 3. Sign and send
-            resp = await client.send_transaction(txn, sender_kp)
+            # 3. Send
+            resp = await client.send_transaction(txn)
             tx_hash = str(resp.value)
 
             log.info(

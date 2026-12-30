@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bot.handlers import stars_payment as stars_handlers
 from db.models.product import CurrencyType, DealStatus, MarketplaceDeal, Product
 from db.models.user import User
+from utils.encryption import encrypt
 
 
 async def _make_user(session: AsyncSession, telegram_id: int, username: str) -> User:
@@ -82,6 +83,8 @@ async def test_pre_checkout_deal_not_active(session: AsyncSession) -> None:
 
     query = AsyncMock(spec=PreCheckoutQuery)
     query.invoice_payload = f"deal:{deal.id}"
+    query.from_user = MagicMock(spec=TgUser)
+    query.from_user.id = deal.buyer_id
     query.answer = AsyncMock()
 
     await stars_handlers.process_pre_checkout_query(query, session)
@@ -166,7 +169,7 @@ async def test_successful_payment_digital_autodelivery(session: AsyncSession) ->
             price=Decimal("5.0"),
             currency_type=CurrencyType.XTR,
             is_digital=True,
-            digital_content="SUPER_SECRET_KEY",
+            digital_content=encrypt("SUPER_SECRET_KEY"),
         )
         session.add(product)
 

@@ -1,4 +1,5 @@
 import axios from "axios";
+import type {} from "../lib/tg"; // window.Telegram typings
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
@@ -9,7 +10,7 @@ export const apiClient = axios.create({
 
 // Inject Telegram initData into every request automatically
 apiClient.interceptors.request.use((config) => {
-  const initData = (window as any).Telegram?.WebApp?.initData;
+  const initData = window.Telegram?.WebApp?.initData;
   if (initData) {
     config.headers.Authorization = `tma ${initData}`;
   }
@@ -55,14 +56,28 @@ export interface Deal {
   dispute_resolution?: string;
 }
 
+export interface AdminDispute {
+  deal_id: string;
+  product_title: string;
+  buyer_id: number;
+  seller_id: number;
+  amount: number;
+  currency: CurrencyType;
+  dispute_reason: string | null;
+  dispute_opened_at: string | null;
+}
+
+export interface SellerAnalytics {
+  successful_deals_count: number;
+  total_revenue: { XTR: number; FIAT: number; CRYPTO: number };
+  active_products_count: number;
+}
+
 export interface DealDetails {
   id: string;
   status: string;
   amount: number;
   currency_type: string;
-  payment_method: string;
-  payment_account: string;
-  payment_name: string;
 }
 
 export interface CreateProductBody {
@@ -139,13 +154,8 @@ export const marketplaceApi = {
     return res.data;
   },
 
-  confirmBoost: async (productId: string) => {
-    const res = await apiClient.post(`/api/products/${productId}/boost/confirm`);
-    return res.data;
-  },
-
   getSellerAnalytics: async () => {
-    const res = await apiClient.get(`/api/seller/analytics`);
+    const res = await apiClient.get<SellerAnalytics>(`/api/seller/analytics`);
     return res.data;
   },
 
@@ -178,14 +188,6 @@ export const marketplaceApi = {
   // ── Stars Payment ─────────────────────────────────────────────────────
   createStarsInvoice: async (productId: string, promoCode?: string) => {
     const res = await apiClient.post<{ invoice_url: string }>(`/api/products/${productId}/invoice`, { promo_code: promoCode });
-    return res.data;
-  },
-
-  confirmStarsDeal: async (productId: string, chargeId: string) => {
-    const res = await apiClient.post("/api/deals/stars-confirm", {
-      product_id: productId,
-      telegram_payment_charge_id: chargeId,
-    });
     return res.data;
   },
 
@@ -240,7 +242,7 @@ export const marketplaceApi = {
 
   // ── Admin ─────────────────────────────────────────────────────────────
   getAdminDisputes: async () => {
-    const res = await apiClient.get<any[]>("/api/admin/marketplace-disputes");
+    const res = await apiClient.get<AdminDispute[]>("/api/admin/marketplace-disputes");
     return res.data;
   },
 

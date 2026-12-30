@@ -8,11 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — Phase 3–5 (B2B SaaS Marketplace)
 
+### Fixed
+- Stars and boost payments are now confirmed only by Telegram; client-side confirmation endpoints removed
+- B2B license handlers no longer capture marketplace payments
+- Authenticated API requests, fiat/crypto deal creation and seller payouts work against a real database
+- Delivered digital content is decrypted before it is sent to the buyer
+- Admin dispute panel uses the correct deal identifier
+
 ### Added
 
 #### Platform
 - **React Mini App** frontend (Vite + TypeScript) for marketplace browsing, seller dashboard, and deal management
-- **FastAPI REST backend** with JWT authentication, serving the Mini App and processing webhooks
+- **FastAPI REST backend** with Telegram `initData` HMAC authentication, serving the Mini App and processing webhooks
 - **Multi-bot SaaS management** via `BotSpawner` service — one master bot that spawns and manages white-label child bots
 
 #### Marketplace & E-commerce
@@ -21,7 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **TON native payments** — on-chain escrow for crypto deals with automatic monitoring
 - **Promo code system** — percentage and fixed discounts, max-uses limit, expiry dates
 - **Product image upload** — multipart upload with `python-magic` file type validation
-- **Secure digital delivery** — HMAC-protected download links after payment confirmation
+- **Digital delivery** — encrypted digital content is sent to the buyer in the bot after payment
 - **On-chain payout worker** — automatic fund release to seller wallet after deal completion
 
 #### Financial

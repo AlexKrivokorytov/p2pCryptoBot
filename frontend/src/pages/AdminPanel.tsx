@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Shield, Check, AlertTriangle, MessageSquare } from "lucide-react";
-import { marketplaceApi } from "../api/client";
+import { marketplaceApi, type AdminDispute } from "../api/client";
+import { errorDetail, errorStatus } from "../lib/errors";
 import { useAppStore } from "../store/useAppStore";
 import { tgHapticLight, tgHapticSuccess, tgHapticError, tgShowAlert, tgBackButtonShow } from "../lib/tg";
 
 export function AdminPanel() {
-  const [disputes, setDisputes] = useState<any[]>([]);
+  const [disputes, setDisputes] = useState<AdminDispute[]>([]);
   const { setIsLoading, isLoading } = useAppStore();
   const navigate = useNavigate();
 
@@ -14,25 +15,25 @@ export function AdminPanel() {
     return tgBackButtonShow(() => navigate(-1));
   }, [navigate]);
 
-  useEffect(() => {
-    loadDisputes();
-  }, []);
+  const loadDisputes = useCallback(
+    () =>
+      marketplaceApi
+        .getAdminDisputes()
+        .then(setDisputes)
+        .catch(async (e) => {
+          if (errorStatus(e) === 403) {
+            await tgShowAlert("Access Denied. You are not an admin.");
+            navigate("/");
+          }
+          console.error(e);
+        }),
+    [navigate],
+  );
 
-  async function loadDisputes() {
+  useEffect(() => {
     setIsLoading(true);
-    try {
-      const data = await marketplaceApi.getAdminDisputes();
-      setDisputes(data);
-    } catch (e: any) {
-      if (e.response?.status === 403) {
-        await tgShowAlert("Access Denied. You are not an admin.");
-        navigate("/");
-      }
-      console.error(e);
-    } finally {
-      setIsLoading(false);
-    }
-  }
+    loadDisputes().finally(() => setIsLoading(false));
+  }, [loadDisputes, setIsLoading]);
 
   async function handleResolve(dealId: string, resolution: "buyer" | "seller") {
     const comment = prompt("Enter resolution comment (optional):") || "";
@@ -42,9 +43,9 @@ export function AdminPanel() {
       tgHapticSuccess();
       await tgShowAlert(`Dispute resolved in favor of ${resolution}`);
       loadDisputes();
-    } catch (e: any) {
+    } catch (e) {
       tgHapticError();
-      await tgShowAlert(e.response?.data?.detail || "Failed to resolve dispute");
+      await tgShowAlert(errorDetail(e, "Failed to resolve dispute"));
     } finally {
       setIsLoading(false);
     }
@@ -70,11 +71,11 @@ export function AdminPanel() {
         ) : (
           <div className="space-y-4">
             {disputes.map((d) => (
-              <div key={d.id} className="p-4 rounded-2xl shadow-sm" style={{ background: "var(--tg-theme-bg-color, #fff)", border: "1px solid #fecaca" }}>
+              <div key={d.deal_id} className="p-4 rounded-2xl shadow-sm" style={{ background: "var(--tg-theme-bg-color, #fff)", border: "1px solid #fecaca" }}>
                 <div className="flex justify-between items-start mb-2">
                   <div>
-                    <h2 className="font-bold text-sm">Deal #{d.id.substring(0, 8)}</h2>
-                    <p className="text-xs opacity-70">{new Date(d.dispute_opened_at).toLocaleString()}</p>
+                    <h2 className="font-bold text-sm">Deal #{d.deal_id.substring(0, 8)}</h2>
+                    <p className="text-xs opacity-70">{d.dispute_opened_at && new Date(d.dispute_opened_at).toLocaleString()}</p>
                   </div>
                   <span className="text-red-600 font-bold bg-red-50 px-2 py-1 rounded text-xs flex items-center gap-1 border border-red-200">
                     <AlertTriangle className="w-3 h-3" /> DISPUTE
@@ -89,7 +90,7 @@ export function AdminPanel() {
                 <div className="flex justify-between items-center mb-4">
                   <span className="font-mono font-bold text-lg">{d.amount} {d.currency}</span>
                   <button
-                    onClick={() => { tgHapticLight(); navigate(`/chat/${d.id}`); }}
+                    onClick={() => { tgHapticLight(); navigate(`/chat/${d.deal_id}`); }}
                     className="flex items-center gap-1 text-sm font-semibold px-3 py-1.5 rounded-lg"
                     style={{ background: "var(--tg-theme-button-color, #5288c1)", color: "#fff" }}
                   >
@@ -99,13 +100,13 @@ export function AdminPanel() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <button
-                    onClick={() => handleResolve(d.id, "buyer")}
+                    onClick={() => handleResolve(d.deal_id, "buyer")}
                     className="py-2.5 px-3 bg-red-100 text-red-700 font-bold text-sm rounded-lg transition-opacity active:opacity-60"
                   >
                     Refund Buyer
                   </button>
                   <button
-                    onClick={() => handleResolve(d.id, "seller")}
+                    onClick={() => handleResolve(d.deal_id, "seller")}
                     className="py-2.5 px-3 bg-green-100 text-green-700 font-bold text-sm rounded-lg transition-opacity active:opacity-60"
                   >
                     Pay Seller

@@ -179,7 +179,8 @@ def load_branding() -> dict[str, Any]:
         )
     with open(path, encoding="utf-8") as f:
         _branding_cache = yaml.safe_load(f)
-    return _branding_cache
+    branding: dict[str, Any] = _branding_cache
+    return branding
 
 
 async def load_license_branding(session: AsyncSession, license_id: str) -> dict[str, Any]:

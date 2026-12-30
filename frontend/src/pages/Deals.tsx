@@ -1,3 +1,4 @@
+import { errorStatus } from "../lib/errors";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Star } from "lucide-react";
@@ -5,12 +6,6 @@ import type { Deal } from "../api/client";
 import { marketplaceApi } from "../api/client";
 import { tgHapticLight } from "../lib/tg";
 import { DisputeModal } from "../components/DisputeModal";
-
-const MOCK_DEALS: Deal[] = [
-  { id: "deal-1", status: "paid", amount: 500, currency_type: "XTR", product_title: "Premium Mentorship", role: "buyer" },
-  { id: "deal-2", status: "created", amount: 50, currency_type: "FIAT", product_title: "Web3 UI Kit", role: "seller" },
-  { id: "deal-3", status: "completed", amount: 0.5, currency_type: "CRYPTO", product_title: "Figma Templates Pack", role: "buyer" },
-];
 
 const STATUS_CONFIG: Record<string, { label: string; bg: string; color: string }> = {
   created:   { label: "Awaiting payment", bg: "rgba(255,152,0,0.12)", color: "#e65100" },
@@ -39,17 +34,12 @@ export function DealsPage() {
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [disputingDealId, setDisputingDealId] = useState<string | null>(null);
 
-  const loadDeals = async () => {
-    setLoading(true);
-    try {
-      const data = await marketplaceApi.getMyDeals();
-      setDeals(data);
-    } catch {
-      setDeals(MOCK_DEALS);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const loadDeals = () =>
+    marketplaceApi
+      .getMyDeals()
+      .then(setDeals)
+      .catch(() => setDeals([]))
+      .finally(() => setLoading(false));
 
   useEffect(() => {
     loadDeals();
@@ -66,8 +56,8 @@ export function DealsPage() {
       setComment("");
       setRating(5);
       tgHapticLight();
-    } catch (err: any) {
-      if (err.response?.status === 409) {
+    } catch (err) {
+      if (errorStatus(err) === 409) {
         alert("You already reviewed this deal.");
         setReviewingDealId(null);
       } else {

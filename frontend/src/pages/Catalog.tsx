@@ -15,15 +15,6 @@ const CATEGORIES = [
   { key: "education", label: "Courses" },
 ];
 
-const MOCK_PRODUCTS: Product[] = [
-  { id: "1", seller_id: 1, title: "Premium Mentorship", description: "1 month of 1-on-1 crypto mentorship with weekly calls and daily chat support.", price: 500, currency_type: "XTR", is_digital: true, category: "mentorship" },
-  { id: "2", seller_id: 1, title: "Web3 UI Kit", description: "Complete Figma UI kit for Web3 apps with 200+ components.", price: 50, currency_type: "FIAT", fiat_currency: "USD", is_digital: true, category: "design" },
-  { id: "3", seller_id: 1, title: "Figma Templates Pack", description: "50 premium Figma templates for SaaS and marketplaces.", price: 0.5, currency_type: "CRYPTO", crypto_asset: "TON", is_digital: true, category: "design" },
-  { id: "4", seller_id: 1, title: "Social Media Pack", description: "200 ready-made posts for Instagram, Telegram and Twitter.", price: 200, currency_type: "XTR", is_digital: true, category: "social" },
-  { id: "5", seller_id: 1, title: "Crypto Course Beginner", description: "Full beginner crypto trading course with 8 hours of video.", price: 99, currency_type: "FIAT", fiat_currency: "USD", is_digital: true, category: "education" },
-  { id: "6", seller_id: 1, title: "Telegram Bot Template", description: "Ready-to-deploy Python Telegram bot with payment integration.", price: 1.5, currency_type: "CRYPTO", crypto_asset: "TON", is_digital: true, category: "digital" },
-];
-
 const EMOJI_MAP: Record<string, string> = {
   mentorship: "🎓",
   design: "🎨",
@@ -73,7 +64,7 @@ export function Catalog() {
         const data = await marketplaceApi.getProducts({ sort });
         setAllProducts(data);
       } catch {
-        setAllProducts(MOCK_PRODUCTS);
+        setAllProducts([]);
       } finally {
         setIsLoading(false);
       }

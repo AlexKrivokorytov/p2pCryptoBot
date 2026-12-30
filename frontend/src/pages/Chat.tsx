@@ -14,7 +14,7 @@ export function ChatPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const pollInterval = useRef<number | null>(null);
 
-  const myId = (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id || 0;
+  const myId = window.Telegram?.WebApp?.initDataUnsafe?.user?.id || 0;
 
   useEffect(() => {
     if (!dealId) return;

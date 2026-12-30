@@ -47,9 +47,6 @@ ENV SELLER_SECRET=${SELLER_SECRET}
 # Copy application source (always fresh — after deps for cache efficiency)
 COPY . .
 
-# Migration helper script — must be executable
-RUN chmod +x /app/migrate.sh
-
 # Non-root user for security
 RUN useradd -m -u 1000 botuser && chown -R botuser:botuser /app
 USER botuser

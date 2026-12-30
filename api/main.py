@@ -5,7 +5,7 @@ import json
 import os
 import time
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from urllib.parse import parse_qsl
@@ -48,7 +48,6 @@ from services.marketplace_notifications import (
     notify_deal_delivered,
     notify_deal_paid,
     notify_new_message,
-    notify_stars_purchase,
 )
 
 app = FastAPI(title="P2P Marketplace API", version="1.0.0")
@@ -118,7 +117,7 @@ async def get_current_user(authorization: str = Header(None)) -> dict:
     if not authorization or not authorization.startswith("tma "):
         raise HTTPException(status_code=401, detail="Missing or invalid authorization header")
     init_data = authorization[4:]
-    if not validate_init_data(init_data, settings.BOT_TOKEN.get_secret_value()):
+    if not validate_init_data(init_data, settings.BOT_TOKEN):
         raise HTTPException(status_code=403, detail="Invalid Telegram InitData")
     user = _parse_tg_user(init_data)
     return {
@@ -133,7 +132,7 @@ async def get_current_user_optional(authorization: str = Header(None)) -> dict |
     if not authorization or not authorization.startswith("tma "):
         return None
     init_data = authorization[4:]
-    if not validate_init_data(init_data, settings.BOT_TOKEN.get_secret_value()):
+    if not validate_init_data(init_data, settings.BOT_TOKEN):
         return None
     user = _parse_tg_user(init_data)
     return {
@@ -157,7 +156,7 @@ async def _create_stars_invoice_link(
 
     Args:
         product: The Product being purchased.
-        payload: Opaque payload string (product ID) returned on successful payment.
+        payload: Opaque payload string returned by Telegram on successful payment.
 
     Returns:
         Invoice URL string.
@@ -584,45 +583,39 @@ async def create_stars_invoice(
     if product.currency_type != "XTR":
         raise HTTPException(status_code=422, detail="This product does not support Stars payment")
 
-    final_amount = product.price
-    if body and body.promo_code:
-        stmt_promo = (
-            select(PromoCode)
-            .where(
-                func.lower(PromoCode.code) == body.promo_code.lower(),
-                PromoCode.seller_id == product.seller_id,
-            )
-            .with_for_update()
+    # A new invoice supersedes any unpaid one for the same product
+    stale = await session.execute(
+        select(MarketplaceDeal)
+        .where(
+            MarketplaceDeal.product_id == product.id,
+            MarketplaceDeal.buyer_id == current_user["user_id"],
+            MarketplaceDeal.status == DealStatus.created,
         )
-
-        promo = (await session.execute(stmt_promo)).scalar_one_or_none()
-        if not promo:
-            raise HTTPException(status_code=400, detail="Invalid promo code")
-        if promo.expires_at and promo.expires_at < func.now():
-            raise HTTPException(status_code=400, detail="Promo code has expired")
-        if promo.max_uses and promo.current_uses >= promo.max_uses:
-            raise HTTPException(status_code=400, detail="Promo code usage limit reached")
-
-        if promo.discount_type == DiscountType.percentage:
-            final_amount = final_amount - (final_amount * promo.discount_value) / 100
-        else:
-            final_amount = final_amount - promo.discount_value
-
-        if final_amount < 0:
-            final_amount = Decimal("0.00")
-
-        promo.current_uses += 1
-        await session.commit()
-
-    # We pass the promo code in payload to confirm it later
-    promo_str = f":{body.promo_code}" if body and body.promo_code else ""
-    payload = f"{product_id}:{current_user['user_id']}{promo_str}"
+        .with_for_update()
+    )
+    for old_deal in stale.scalars():
+        old_deal.status = DealStatus.cancelled
 
     try:
-        invoice_url = await _create_stars_invoice_link(product, payload, int(final_amount))
+        deal = await MarketplaceEcommerceService.create_deal(
+            session=session,
+            product_id=product.id,
+            buyer_id=current_user["user_id"],
+            promo_code_str=body.promo_code if body else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    stars = int(deal.amount)
+    if stars < 1:
+        raise HTTPException(status_code=422, detail="Stars price must be at least 1 XTR")
+
+    try:
+        invoice_url = await _create_stars_invoice_link(product, f"deal:{deal.id}", stars)
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    await session.commit()
     return {"invoice_url": invoice_url}
 
 
@@ -748,88 +741,6 @@ async def create_product_boost_invoice(
     return {"invoice_url": invoice_url}
 
 
-@app.post("/api/products/{product_id}/boost/confirm")
-async def confirm_product_boost(
-    product_id: str,
-    current_user: dict = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> dict:
-    """Mock endpoint to confirm a boost payment was successful.
-
-    In production, this is done automatically via Telegram Webhook (successful_payment).
-    """
-    result = await session.execute(
-        select(Product).where(Product.id == product_id).with_for_update()
-    )
-    product = result.scalar_one_or_none()
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
-
-    if current_user["user_id"] != product.seller_id:
-        raise HTTPException(status_code=403, detail="Unauthorized")
-
-    product.is_promoted = True
-    product.promoted_until = func.now() + timedelta(hours=24)
-
-    await session.commit()
-
-    return {"status": "ok", "message": "Product boosted successfully"}
-
-
-@app.post("/api/deals/stars-confirm")
-async def confirm_stars_deal(
-    body: dict[str, Any],
-    current_user: dict[str, Any] = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> dict[str, Any]:
-    """Confirm a successful Stars payment and create a completed deal.
-
-    Called by the frontend after openInvoice() resolves with status='paid'.
-
-    Args:
-        body: Must contain product_id and telegram_payment_charge_id.
-        current_user: Authenticated buyer.
-        session: DB session.
-
-    Returns:
-        Created deal dict.
-    """
-    product_id = body.get("product_id")
-    charge_id = body.get("telegram_payment_charge_id", "")
-
-    result = await session.execute(select(Product).where(Product.id == product_id))
-    product = result.scalar_one_or_none()
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
-
-    deal = MarketplaceDeal(
-        product_id=product.id,
-        buyer_id=current_user["user_id"],
-        seller_id=product.seller_id,
-        amount=product.price,
-        currency_type=product.currency_type,
-        status=DealStatus.paid,  # Stars are instant — no escrow wait
-        telegram_payment_charge_id=charge_id,
-    )
-    session.add(deal)
-    await session.commit()
-    await session.refresh(deal)
-
-    # Fire-and-forget: notify seller of Stars purchase
-    asyncio.create_task(
-        notify_stars_purchase(
-            get_bot(),
-            seller_id=product.seller_id,
-            buyer_first_name=current_user.get("first_name", "Someone"),
-            deal_id=str(deal.id),
-            product_title=product.title,
-            stars=float(product.price),
-        )
-    )
-
-    return {"id": str(deal.id), "status": deal.status, "amount": float(deal.amount)}
-
-
 # ---------------------------------------------------------------------------
 # Deals
 # ---------------------------------------------------------------------------
@@ -862,7 +773,9 @@ async def create_deal(
             promo_code_str=body.promo_code,
         )
         await session.commit()
-        await session.refresh(deal)
+        # Reload with the product: lazy loading is not available in async sessions
+        deal = await MarketplaceEcommerceService.get_deal(session, deal.id)
+        assert deal is not None
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -951,14 +864,6 @@ async def get_deal(
                 "tx_hash_release": deal.tx_hash_release,
             }
         )
-    elif deal.currency_type == "FIAT":
-        resp.update(
-            {
-                "payment_method": "Sberbank",
-                "payment_account": "4276 1234 5678 9012",
-                "payment_name": "Ivan I.",
-            }
-        )
 
     return resp
 
@@ -979,6 +884,11 @@ async def mark_deal_paid(
 
     if deal.buyer_id != current_user["user_id"]:
         raise HTTPException(status_code=403, detail="Only the buyer can mark this deal as paid")
+
+    if deal.currency_type != CurrencyType.FIAT:
+        raise HTTPException(
+            status_code=409, detail="This payment is confirmed automatically, not by the buyer"
+        )
 
     if deal.status != DealStatus.created:
         raise HTTPException(status_code=409, detail=f"Deal already in status: {deal.status}")
@@ -1503,7 +1413,7 @@ async def validate_promo_code(
     if not promo:
         raise HTTPException(status_code=404, detail="Invalid promo code")
 
-    if promo.expires_at and promo.expires_at < func.now():
+    if promo.expires_at and promo.expires_at < datetime.now(UTC):
         raise HTTPException(status_code=400, detail="Promo code has expired")
     if promo.max_uses and promo.current_uses >= promo.max_uses:
         raise HTTPException(status_code=400, detail="Promo code usage limit reached")

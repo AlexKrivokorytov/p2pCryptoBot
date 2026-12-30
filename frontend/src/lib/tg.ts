@@ -3,7 +3,47 @@
  * Falls back gracefully when running outside Telegram (e.g. browser dev).
  */
 
-const tg = (): any => (window as any).Telegram?.WebApp;
+interface TelegramButton {
+  color?: string;
+  textColor?: string;
+  show(): void;
+  hide(): void;
+  setText(text: string): void;
+  showProgress(): void;
+  hideProgress(): void;
+  onClick(handler: () => void): void;
+  offClick(handler: () => void): void;
+}
+
+export interface TelegramWebApp {
+  initData?: string;
+  initDataUnsafe?: {
+    start_param?: string;
+    user?: { id?: number; first_name?: string; last_name?: string; username?: string; photo_url?: string };
+  };
+  themeParams?: Record<string, string>;
+  expand(): void;
+  ready(): void;
+  HapticFeedback?: {
+    impactOccurred(style: "light"): void;
+    notificationOccurred(type: "success" | "error"): void;
+  };
+  MainButton?: TelegramButton;
+  BackButton?: Pick<TelegramButton, "show" | "hide" | "onClick" | "offClick">;
+  openTelegramLink?(url: string): void;
+  openInvoice?(url: string, callback: (status: string) => void): void;
+  showConfirm?(message: string, callback: (ok: boolean) => void): void;
+  showAlert?(message: string, callback: () => void): void;
+}
+
+declare global {
+  interface Window {
+    Telegram?: { WebApp?: TelegramWebApp };
+  }
+}
+
+/** The Telegram WebApp object, or undefined outside Telegram. */
+export const tg = (): TelegramWebApp | undefined => window.Telegram?.WebApp;
 
 /** Expand the Mini App to full-screen height. */
 export function tgExpand(): void {
@@ -95,9 +135,8 @@ export function tgOpenInvoice(url: string): Promise<string> {
   return new Promise((resolve) => {
     const webApp = tg();
     if (!webApp?.openInvoice) {
-      // Dev fallback: simulate paid after 1s
-      console.warn("[tg] openInvoice not available — simulating 'paid'");
-      setTimeout(() => resolve("paid"), 1000);
+      // Outside Telegram there is no way to pay: never pretend it succeeded
+      resolve("failed");
       return;
     }
     webApp.openInvoice(url, (status: string) => resolve(status));

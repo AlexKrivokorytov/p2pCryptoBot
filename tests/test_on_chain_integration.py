@@ -80,15 +80,15 @@ async def test_on_chain_escrow_full_flow(engine, mock_crypto_pay):
     mock_provider.transfer.return_value = "0xSUCCESS_TX_HASH"
 
     async with session_factory() as session:
-        with patch("services.wallet_service._get_provider", return_value=mock_provider):
+        with (
+            patch("services.wallet_service._get_provider", return_value=mock_provider),
             # Mocking user wallet generation/lookup for taker
-            with patch(
+            patch(
                 "services.wallet_service.get_user_wallet_by_chain",
                 return_value=AsyncMock(address="TAKER_ADDR"),
-            ):
-                await order_service.confirm_fiat_payment(
-                    session, mock_crypto_pay, order_id=order_id
-                )
+            ),
+        ):
+            await order_service.confirm_fiat_payment(session, mock_crypto_pay, order_id=order_id)
 
     # Verify completion
     async with session_factory() as session:

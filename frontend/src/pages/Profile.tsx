@@ -49,7 +49,7 @@ function MenuRow({ icon, label, sublabel, onClick }: MenuRowProps) {
 
 export function ProfilePage() {
   const navigate = useNavigate();
-  const tg = (window as any).Telegram?.WebApp;
+  const tg = window.Telegram?.WebApp;
   const user = tg?.initDataUnsafe?.user;
   const firstName = user?.first_name ?? "Guest";
   const username = user?.username ? `@${user.username}` : "Not set";

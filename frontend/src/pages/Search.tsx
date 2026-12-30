@@ -6,15 +6,6 @@ import type { Product } from "../api/client";
 import { marketplaceApi } from "../api/client";
 import { tgHapticLight } from "../lib/tg";
 
-const MOCK_PRODUCTS: Product[] = [
-  { id: "1", seller_id: 1, title: "Premium Mentorship", description: "1 month of 1-on-1 crypto mentorship", price: 500, currency_type: "XTR", is_digital: true, category: "mentorship" },
-  { id: "2", seller_id: 1, title: "Web3 UI Kit", description: "Figma UI kit for Web3 apps", price: 50, currency_type: "FIAT", fiat_currency: "USD", is_digital: true, category: "design" },
-  { id: "3", seller_id: 1, title: "Figma Templates Pack", description: "50 premium Figma templates", price: 0.5, currency_type: "CRYPTO", crypto_asset: "TON", is_digital: true, category: "design" },
-  { id: "4", seller_id: 1, title: "Social Media Pack", description: "200 ready-made posts", price: 200, currency_type: "XTR", is_digital: true, category: "social" },
-  { id: "5", seller_id: 1, title: "Crypto Course Beginner", description: "Full beginner crypto course", price: 99, currency_type: "FIAT", fiat_currency: "USD", is_digital: true, category: "education" },
-  { id: "6", seller_id: 1, title: "Telegram Bot Template", description: "Ready-to-deploy bot with payments", price: 1.5, currency_type: "CRYPTO", crypto_asset: "TON", is_digital: true, category: "digital" },
-];
-
 function PriceTag({ product }: { product: Product }) {
   if (product.currency_type === "XTR")
     return <span className="flex items-center"><Star className="w-3.5 h-3.5 mr-0.5 fill-yellow-400 stroke-yellow-500" />{product.price}</span>;
@@ -30,16 +21,21 @@ export function SearchPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const updateQuery = (value: string) => {
+    setQuery(value);
+    if (!value.trim()) {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      setResults([]);
+      setSearched(false);
+    }
+  };
+
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
   useEffect(() => {
-    if (!query.trim()) {
-      setResults([]);
-      setSearched(false);
-      return;
-    }
+    if (!query.trim()) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
       setLoading(true);
@@ -47,11 +43,7 @@ export function SearchPage() {
         const data = await marketplaceApi.getProducts({ q: query });
         setResults(data);
       } catch {
-        // Fallback: client-side mock search
-        const q = query.toLowerCase();
-        setResults(MOCK_PRODUCTS.filter(
-          (p) => p.title.toLowerCase().includes(q) || p.description?.toLowerCase().includes(q)
-        ));
+        setResults([]);
       } finally {
         setLoading(false);
         setSearched(true);
@@ -71,13 +63,13 @@ export function SearchPage() {
           <input
             ref={inputRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => updateQuery(e.target.value)}
             placeholder="Search products..."
             className="flex-1 bg-transparent outline-none text-sm"
             style={{ color: "var(--tg-theme-text-color, #000)" }}
           />
           {query && (
-            <button onClick={() => setQuery("")} className="shrink-0">
+            <button onClick={() => updateQuery("")} className="shrink-0">
               <X className="w-4 h-4" style={{ color: "var(--tg-theme-hint-color, #999)" }} />
             </button>
           )}

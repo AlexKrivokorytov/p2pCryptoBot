@@ -1,19 +1,20 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
-import { TonConnectUIProvider } from "@tonconnect/ui-react";
 import { useAppStore } from "./store/useAppStore";
 import { AppLayout } from "./components/layout/AppLayout";
-import { Catalog } from "./pages/Catalog";
-import { SearchPage } from "./pages/Search";
-import { DealsPage } from "./pages/Deals";
-import { ProfilePage } from "./pages/Profile";
-import { ProductDetails } from "./pages/ProductDetails";
-import { Checkout } from "./pages/Checkout";
-import { SellerDashboard } from "./pages/Seller";
-import { ChatPage } from "./pages/Chat";
-import { AdminPanel } from "./pages/AdminPanel";
-import { NotificationsPage } from "./pages/Notifications";
-import { tgExpand, tgReady, tgBindTheme, tgInitData } from "./lib/tg";
+import { tg, tgExpand, tgReady, tgBindTheme, tgInitData } from "./lib/tg";
+
+// Each page is its own chunk, so the Mini App opens quickly
+const Catalog = lazy(() => import("./pages/Catalog").then((m) => ({ default: m.Catalog })));
+const SearchPage = lazy(() => import("./pages/Search").then((m) => ({ default: m.SearchPage })));
+const DealsPage = lazy(() => import("./pages/Deals").then((m) => ({ default: m.DealsPage })));
+const ProfilePage = lazy(() => import("./pages/Profile").then((m) => ({ default: m.ProfilePage })));
+const ProductDetails = lazy(() => import("./pages/ProductDetails").then((m) => ({ default: m.ProductDetails })));
+const Checkout = lazy(() => import("./pages/Checkout").then((m) => ({ default: m.Checkout })));
+const SellerDashboard = lazy(() => import("./pages/Seller").then((m) => ({ default: m.SellerDashboard })));
+const ChatPage = lazy(() => import("./pages/Chat").then((m) => ({ default: m.ChatPage })));
+const AdminPanel = lazy(() => import("./pages/AdminPanel").then((m) => ({ default: m.AdminPanel })));
+const NotificationsPage = lazy(() => import("./pages/Notifications").then((m) => ({ default: m.NotificationsPage })));
 
 function AppInner() {
   const { setInitData } = useAppStore();
@@ -26,8 +27,7 @@ function AppInner() {
     tgBindTheme();
     setInitData(tgInitData());
 
-    const tg = (window as any).Telegram?.WebApp;
-    const startParam = tg?.initDataUnsafe?.start_param;
+    const startParam = tg()?.initDataUnsafe?.start_param;
     if (startParam && startParam.startsWith("deal_")) {
       const dealId = startParam.replace("deal_", "");
       navigate(`/checkout/${dealId}`);
@@ -35,6 +35,7 @@ function AppInner() {
   }, [setInitData, navigate]);
 
   return (
+    <Suspense fallback={<div className="p-4 opacity-50">Loading...</div>}>
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<Catalog />} />
@@ -50,16 +51,15 @@ function AppInner() {
       <Route path="/admin" element={<AdminPanel />} />
       <Route path="/notifications" element={<NotificationsPage />} />
     </Routes>
+    </Suspense>
   );
 }
 
 function App() {
   return (
-    <TonConnectUIProvider manifestUrl="https://raw.githubusercontent.com/ton-community/tutorials/main/03-client/test/public/tonconnect-manifest.json">
-      <BrowserRouter>
-        <AppInner />
-      </BrowserRouter>
-    </TonConnectUIProvider>
+    <BrowserRouter>
+      <AppInner />
+    </BrowserRouter>
   );
 }
 
