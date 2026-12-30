@@ -64,3 +64,4 @@ trivy-results.sarif
 UPGRADE_PLAN.md
 abandoned/
 *.egg-info/
+dump.rdb
